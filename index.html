@@ -156,6 +156,9 @@ input{font-family:inherit;font-size:16px}
 .field label{display:block;font-size:11.5px;font-weight:700;color:var(--ink3);margin-bottom:5px}
 .field input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#FBFAF7;color:var(--ink)}
 .field input:focus{outline:2px solid #E4D9BF;outline-offset:0;border-color:#E0D3B4}
+.field textarea{width:100%;min-height:190px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#FBFAF7;color:var(--ink);direction:ltr;text-align:left;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
+.field textarea:focus{outline:2px solid #E4D9BF;outline-offset:0;border-color:#E0D3B4}
+#importError{margin:4px 0 12px;padding:10px 12px;border-radius:12px;background:#FCEDEB;color:var(--red);font-size:13px;font-weight:700;line-height:1.5}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:2px 0 12px}
 .pad button{padding:11px 0;border-radius:14px;background:#F6F3ED;font-size:20px;font-weight:700}
 .pad button:active{background:#EAE5DB}
@@ -415,11 +418,29 @@ input{font-family:inherit;font-size:16px}
     <button class="save" id="btnSaveCard">حفظ</button>
 
     <button class="ghost" id="btnBackup" style="margin-top:14px">نزّل نسخة من بياناتك</button>
+    <button class="ghost" id="btnImport">استيراد</button>
     <button class="danger" id="btnReset">امسح كل البيانات</button>
     <div class="hint">
       البيانات محفوظة على الموبايل نفسه، وشغالة من غير نت.<br>
       عشان تحطه على الشاشة الرئيسية: افتحه من كروم ⋮ ← «إضافة إلى الشاشة الرئيسية».
     </div>
+  </div>
+</section>
+
+<!-- IMPORT SHEET -->
+<section class="sheet" id="sheetImport" aria-label="استيراد البيانات">
+  <div class="sheet-head">
+    <h3>استيراد بيانات</h3>
+    <button class="close" data-close>✕</button>
+  </div>
+  <div class="sheet-body">
+    <p class="hint" style="margin:4px 2px 12px">الصق بلوك JSON. الحركات والتحويشات هتتضاف من غير ما نمسح بياناتك الحالية.</p>
+    <div class="field">
+      <label for="importJson">نص JSON</label>
+      <textarea id="importJson" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder='{"entries":[],"savings":[],"settings":{}}'></textarea>
+    </div>
+    <div id="importError" class="hidden" role="alert" aria-live="polite"></div>
+    <button class="save" id="btnDoImport">استورد</button>
   </div>
 </section>
 
@@ -690,6 +711,7 @@ input{font-family:inherit;font-size:16px}
     $('sheetAdd').classList.remove('on');
     $('sheetSettings').classList.remove('on');
     $('sheetSavings').classList.remove('on');
+    $('sheetImport').classList.remove('on');
     document.body.style.overflow='';
   }
 
@@ -774,6 +796,82 @@ input{font-family:inherit;font-size:16px}
     openSheet('sheetSettings');
   }
 
+  function importData(){
+    var raw=$('importJson').value.trim();
+    var err=$('importError');
+    function fail(message){ err.textContent=message; err.classList.remove('hidden'); }
+    err.textContent=''; err.classList.add('hidden');
+    var data;
+    try { data=JSON.parse(raw); }
+    catch(e){ fail('النص مش JSON صحيح. راجع الأقواس والفواصل.'); return; }
+    function isObject(v){ return v!==null && typeof v==='object' && !Array.isArray(v); }
+    function onlyKeys(obj,allowed,path){
+      var keys=Object.keys(obj);
+      for(var i=0;i<keys.length;i++) if(allowed.indexOf(keys[i])<0) return path+'.'+keys[i]+' غير معروف.';
+      return '';
+    }
+    function validDate(value){
+      if(typeof value!=='string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+      var p=value.split('-').map(Number), y=p[0], m=p[1], d=p[2];
+      if(y<1900 || m<1 || m>12) return false;
+      return d>=1 && d<=new Date(Date.UTC(y,m,0)).getUTCDate();
+    }
+    if(!isObject(data)){ fail('البيانات لازم تكون كائن JSON.'); return; }
+    var topErr=onlyKeys(data,['entries','savings','settings'],'البيانات');
+    if(topErr){ fail(topErr); return; }
+    if(data.entries!==undefined && !Array.isArray(data.entries)){ fail('entries لازم تكون قائمة.'); return; }
+    if(data.savings!==undefined && !Array.isArray(data.savings)){ fail('savings لازم تكون قائمة.'); return; }
+    if(data.settings!==undefined && !isObject(data.settings)){ fail('settings لازم تكون كائن.'); return; }
+    var entries=data.entries||[], savings=data.savings||[], settings=data.settings||{};
+    var cleanEntries=[], cleanSavings=[];
+    for(var i=0;i<entries.length;i++){
+      var e=entries[i], path='entries['+(i+1)+']';
+      if(!isObject(e)){ fail(path+' لازم تكون كائن.'); return; }
+      var eKeys=onlyKeys(e,['type','amount','category','note','date'],path);
+      if(eKeys){ fail(eKeys); return; }
+      if(e.type!=='expense' && e.type!=='income'){ fail(path+'.type لازم يكون expense أو income.'); return; }
+      if(typeof e.amount!=='number' || !isFinite(e.amount) || e.amount<=0){ fail(path+'.amount لازم يكون رقم أكبر من صفر.'); return; }
+      if(typeof e.category!=='string' || !e.category.trim()){ fail(path+'.category لازم يكون نص مش فاضي.'); return; }
+      if(e.note!==undefined && typeof e.note!=='string'){ fail(path+'.note لازم يكون نص.'); return; }
+      if(!validDate(e.date)){ fail(path+'.date لازم يكون تاريخ صحيح بصيغة YYYY-MM-DD.'); return; }
+      cleanEntries.push({id:uid(),type:e.type,amount:e.amount,cat:e.category.trim(),note:(e.note||'').trim(),date:e.date});
+    }
+    for(var j=0;j<savings.length;j++){
+      var d=savings[j], dpath='savings['+(j+1)+']';
+      if(!isObject(d)){ fail(dpath+' لازم تكون كائن.'); return; }
+      var dKeys=onlyKeys(d,['amount','date'],dpath);
+      if(dKeys){ fail(dKeys); return; }
+      if(typeof d.amount!=='number' || !isFinite(d.amount) || d.amount<=0){ fail(dpath+'.amount لازم يكون رقم أكبر من صفر.'); return; }
+      if(!validDate(d.date)){ fail(dpath+'.date لازم يكون تاريخ صحيح بصيغة YYYY-MM-DD.'); return; }
+      cleanSavings.push({id:uid(),amount:d.amount,date:d.date});
+    }
+    var settingKeys=['installmentAmount','installmentDay','savingGoalMonth','savingGoalTotal','lowBalanceWarn'];
+    var settingsErr=onlyKeys(settings,settingKeys,'settings');
+    if(settingsErr){ fail(settingsErr); return; }
+    var sk=Object.keys(settings);
+    for(var k=0;k<sk.length;k++){
+      var key=sk[k], value=settings[key];
+      if(typeof value!=='number' || !isFinite(value) || value<0){ fail('settings.'+key+' لازم يكون رقم صفر أو أكبر.'); return; }
+      if(key==='installmentDay' && (!Number.isInteger(value) || value<1 || value>31)){
+        fail('settings.installmentDay لازم يكون عدد صحيح من 1 لـ31.'); return;
+      }
+    }
+    if(!cleanEntries.length && !cleanSavings.length && !sk.length){ fail('مفيش بيانات صالحة للاستيراد.'); return; }
+
+    S.tx=S.tx.concat(cleanEntries);
+    S.savings.deposits=S.savings.deposits.concat(cleanSavings);
+    if(settings.installmentAmount!==undefined) S.card.amount=settings.installmentAmount;
+    if(settings.installmentDay!==undefined) S.card.day=settings.installmentDay;
+    if(settings.savingGoalMonth!==undefined) S.savings.monthly=settings.savingGoalMonth;
+    if(settings.savingGoalTotal!==undefined) S.savings.total=settings.savingGoalTotal;
+    if(settings.lowBalanceWarn!==undefined) S.alert.threshold=settings.lowBalanceWarn;
+    save();
+    var dates=cleanEntries.concat(cleanSavings).map(function(item){return item.date}).sort();
+    if(dates.length) viewMonth=monthKey(dates[dates.length-1]);
+    closeSheets(); renderAll();
+    toast('اتضاف '+cleanEntries.length+' حركة و'+cleanSavings.length+' تحويشة');
+  }
+
   function toast(msg){
     var t=$('toast'); t.textContent=msg; t.classList.add('on');
     clearTimeout(t._h); t._h=setTimeout(function(){ t.classList.remove('on') },1700);
@@ -795,6 +893,11 @@ input{font-family:inherit;font-size:16px}
   $('goAll').addEventListener('click',function(){ setView('list') });
   $('btnSettings').addEventListener('click',openSettings);
   $('instCard').addEventListener('click',openSettings);
+  $('btnImport').addEventListener('click',function(){
+    $('importJson').value=''; $('importError').textContent=''; $('importError').classList.add('hidden');
+    openSheet('sheetImport');
+  });
+  $('btnDoImport').addEventListener('click',importData);
 
   Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){
     b.addEventListener('click',function(){ setView(b.getAttribute('data-view')) });
