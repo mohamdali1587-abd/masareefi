@@ -895,6 +895,7 @@ input{font-family:inherit;font-size:16px}
   $('instCard').addEventListener('click',openSettings);
   $('btnImport').addEventListener('click',function(){
     $('importJson').value=''; $('importError').textContent=''; $('importError').classList.add('hidden');
+    $('sheetSettings').classList.remove('on');
     openSheet('sheetImport');
   });
   $('btnDoImport').addEventListener('click',importData);
