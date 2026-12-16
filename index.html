@@ -1114,6 +1114,9 @@ input{font-family:inherit;font-size:16px}
     $('alertT').textContent=title;
     $('alertS').textContent=sub;
   }
+  function fmtCardAmount(n){
+    return new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
+  }
   function cardDateText(value){
     var d=parseISO(value);
     return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();
@@ -1121,8 +1124,8 @@ input{font-family:inherit;font-size:16px}
   function renderCards(){
     var cards=S.cards||[], total=0;
     cards.forEach(function(c){ total+=Number(c.outstanding)||0; });
-    $('cardsTotalHome').textContent=fmt(total);
-    $('cardsTotalDetail').textContent=fmt(total);
+    $('cardsTotalHome').textContent=fmtCardAmount(total);
+    $('cardsTotalDetail').textContent=fmtCardAmount(total);
     if(!cards.length){
       var empty='<div class="empty">مفيش بيانات كروت مضافة.</div>';
       $('cardsHomeList').innerHTML=empty;
@@ -1130,16 +1133,16 @@ input{font-family:inherit;font-size:16px}
       return;
     }
     $('cardsHomeList').innerHTML=cards.map(function(c){
-      return '<div class="cards-mini"><div><b>كارت •••• '+esc(c.last4)+'</b><div class="cards-caption">آخر ميعاد للسداد '+esc(cardDateText(c.dueDate))+'</div></div><bdi dir="ltr" class="num cards-value">'+fmt(c.outstanding)+' ج.م</bdi></div>';
+      return '<div class="cards-mini"><div><b>كارت •••• '+esc(c.last4)+'</b><div class="cards-caption">آخر ميعاد للسداد '+esc(cardDateText(c.dueDate))+'</div></div><bdi dir="ltr" class="num cards-value">'+fmtCardAmount(c.outstanding)+' ج.م</bdi></div>';
     }).join('');
     $('cardsDetailList').innerHTML=cards.map(function(c){
       var html='<article class="card-detail"><h4>كارت •••• '+esc(c.last4)+'</h4>'+
         '<div class="card-kv"><span>الحد</span><bdi dir="ltr" class="num">'+fmt(c.limit)+' ج.م</bdi></div>'+
-        '<div class="card-kv"><span>المستحق</span><bdi dir="ltr" class="num">'+fmt(c.outstanding)+' ج.م</bdi></div>'+
-        '<div class="card-kv"><span>الحد الأدنى</span><bdi dir="ltr" class="num">'+fmt(c.minimumPayment)+' ج.م</bdi></div>'+
-        '<div class="card-kv"><span>آخر ميعاد للسداد</span><bdi dir="ltr" class="num">'+esc(cardDateText(c.dueDate))+'</bdi></div>';
+        '<div class="card-kv"><span>المستحق</span><bdi dir="ltr" class="num">'+fmtCardAmount(c.outstanding)+' ج.م</bdi></div>'+
+        '<div class="card-kv"><span>الحد الأدنى</span><bdi dir="ltr" class="num">'+fmtCardAmount(c.minimumPayment)+' ج.م</bdi></div>'+
+        '<div class="card-kv"><span>آخر ميعاد للسداد</span><bdi dir="auto" class="card-date">'+esc(cardDateText(c.dueDate))+'</bdi></div>';
       if(c.installmentsDue!==undefined && c.installmentsDue!==null){
-        html+='<div class="card-kv"><span>أقساط مستحقة</span><bdi dir="ltr" class="num">'+fmt(c.installmentsDue)+' ج.م</bdi></div>';
+        html+='<div class="card-kv"><span>أقساط مستحقة</span><bdi dir="ltr" class="num">'+fmtCardAmount(c.installmentsDue)+' ج.م</bdi></div>';
       }
       return html+'</article>';
     }).join('');
