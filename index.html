@@ -243,6 +243,27 @@ input{font-family:inherit;font-size:16px}
 .dep-row .dt{flex:1;font-size:11.5px;font-weight:600;color:var(--ink3)}
 .dep-row .del{width:30px;height:30px;border-radius:10px;background:#F6F3ED;color:var(--ink3);font-size:14px;display:grid;place-items:center;flex:none}
 
+
+.cards-summary{padding:14px 16px}
+.cards-summary-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cards-summary-head h3{margin:0;font-size:15px;font-weight:800}
+.cards-caption{font-size:11.5px;font-weight:600;color:var(--ink3);margin-top:2px}
+.cards-total{display:flex;align-items:baseline;gap:5px;font-size:19px;font-weight:800}
+.cards-total span{font-size:11px;color:var(--ink2)}
+.cards-mini-list{display:grid;gap:8px;margin-top:12px}
+.cards-mini{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:#F6F4F0}
+.cards-mini b{font-size:12.5px}
+.cards-mini .cards-caption{font-size:10.5px}
+.cards-value{font-size:13px;font-weight:800;white-space:nowrap}
+.cards-open{width:100%;margin-top:12px;padding:10px 14px;border-radius:13px;background:var(--dark);color:#fff;font-size:13px;font-weight:800}
+.cards-list{display:grid;gap:12px;margin-top:10px}
+.card-detail{border:1px solid var(--line);border-radius:16px;padding:13px 14px;background:#fff}
+.card-detail h4{margin:0 0 6px;font-size:14px;font-weight:800}
+.card-kv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #F1EDE6;font-size:12.5px;color:var(--ink2)}
+.card-kv:last-child{border-bottom:0}
+.card-kv bdi{font-weight:800;color:var(--ink);white-space:nowrap}
+.cards-grand{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:14px;border-radius:14px;background:#F3F0EA;font-size:14px;font-weight:800}
+
 </style>
 </head>
 <body>
@@ -318,6 +339,15 @@ input{font-family:inherit;font-size:16px}
       <div class="bar gold"><i id="savTotalBar" style="width:0%"></i></div>
 
       <div class="sav-note hidden" id="savNote"><span id="savNoteT"></span></div>
+    </section>
+
+    <section class="card cards-summary" id="cardsSummary" style="margin-top:12px">
+      <div class="cards-summary-head">
+        <div><h3>الكروت</h3><div class="cards-caption">إجمالي المستحق</div></div>
+        <div class="cards-total"><bdi dir="ltr" class="num" id="cardsTotalHome">0</bdi><span>ج.م</span></div>
+      </div>
+      <div class="cards-mini-list" id="cardsHomeList"></div>
+      <button class="cards-open" id="btnCardsDetails">تفاصيل الكروت</button>
     </section>
 
     <section class="card" id="instCard" style="margin-top:12px">
@@ -427,6 +457,18 @@ input{font-family:inherit;font-size:16px}
   </div>
 </section>
 
+<!-- CARDS SHEET -->
+<section class="sheet" id="sheetCards" aria-label="الكروت">
+  <div class="sheet-head">
+    <h3>الكروت</h3>
+    <button class="close" data-close>✕</button>
+  </div>
+  <div class="sheet-body">
+    <div class="cards-list" id="cardsDetailList"></div>
+    <div class="cards-grand"><span>إجمالي المستحق</span><span><bdi dir="ltr" class="num" id="cardsTotalDetail">0</bdi> ج.م</span></div>
+  </div>
+</section>
+
 <!-- IMPORT SHEET -->
 <section class="sheet" id="sheetImport" aria-label="استيراد البيانات">
   <div class="sheet-head">
@@ -434,10 +476,10 @@ input{font-family:inherit;font-size:16px}
     <button class="close" data-close>✕</button>
   </div>
   <div class="sheet-body">
-    <p class="hint" style="margin:4px 2px 12px">الصق بلوك JSON. الحركات والتحويشات هتتضاف من غير ما نمسح بياناتك الحالية.</p>
+    <p class="hint" style="margin:4px 2px 12px">الصق بلوك JSON. الحركات والتحويشات هتتضاف من غير ما نمسح بياناتك الحالية، وبيانات الكروت هتتضاف أو تتحدّث حسب آخر ٤ أرقام.</p>
     <div class="field">
       <label for="importJson">نص JSON</label>
-      <textarea id="importJson" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder='{"entries":[],"savings":[],"settings":{}}'></textarea>
+      <textarea id="importJson" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder='{"entries":[],"savings":[],"settings":{},"cards":[]}'></textarea>
     </div>
     <div id="importError" class="hidden" role="alert" aria-live="polite"></div>
     <button class="save" id="btnDoImport">استورد</button>
@@ -517,6 +559,7 @@ input{font-family:inherit;font-size:16px}
   }
   function normalize(o){
     o.v=1; o.tx=o.tx||[]; o.demo=!!o.demo;
+    o.cards=Array.isArray(o.cards)?o.cards:[];
     o.card=o.card||{amount:1850,day:25};
     o.lastCat=o.lastCat||{expense:'اكل',income:'شغل الجيم'};
     o.savings=o.savings||{monthly:0,total:0,deposits:[]};
@@ -604,9 +647,15 @@ input{font-family:inherit;font-size:16px}
     return d.getDate()+' '+MONTHS[d.getMonth()];
   }
   function nextCardDate(){
-    var now=new Date(); var day=Math.min(Math.max(1,Number(S.card.day)||25),28);
-    var d=new Date(now.getFullYear(),now.getMonth(),day);
-    if(d<new Date(now.getFullYear(),now.getMonth(),now.getDate())) d=new Date(now.getFullYear(),now.getMonth()+1,day);
+    var now=new Date(), day=Math.max(1,Number(S.card.day)||25);
+    var y=now.getFullYear(), m=now.getMonth();
+    var lastDay=new Date(y,m+1,0).getDate();
+    var d=new Date(y,m,Math.min(day,lastDay));
+    if(d<new Date(y,m,now.getDate())){
+      m++;
+      lastDay=new Date(y,m+1,0).getDate();
+      d=new Date(y,m,Math.min(day,lastDay));
+    }
     return d;
   }
   function daysTo(d){
@@ -712,6 +761,7 @@ input{font-family:inherit;font-size:16px}
     $('sheetSettings').classList.remove('on');
     $('sheetSavings').classList.remove('on');
     $('sheetImport').classList.remove('on');
+    $('sheetCards').classList.remove('on');
     document.body.style.overflow='';
   }
 
@@ -817,13 +867,14 @@ input{font-family:inherit;font-size:16px}
       return d>=1 && d<=new Date(Date.UTC(y,m,0)).getUTCDate();
     }
     if(!isObject(data)){ fail('البيانات لازم تكون كائن JSON.'); return; }
-    var topErr=onlyKeys(data,['entries','savings','settings'],'البيانات');
+    var topErr=onlyKeys(data,['entries','savings','settings','cards'],'البيانات');
     if(topErr){ fail(topErr); return; }
     if(data.entries!==undefined && !Array.isArray(data.entries)){ fail('entries لازم تكون قائمة.'); return; }
     if(data.savings!==undefined && !Array.isArray(data.savings)){ fail('savings لازم تكون قائمة.'); return; }
+    if(data.cards!==undefined && !Array.isArray(data.cards)){ fail('cards لازم تكون قائمة.'); return; }
     if(data.settings!==undefined && !isObject(data.settings)){ fail('settings لازم تكون كائن.'); return; }
-    var entries=data.entries||[], savings=data.savings||[], settings=data.settings||{};
-    var cleanEntries=[], cleanSavings=[];
+    var entries=data.entries||[], savings=data.savings||[], cards=data.cards||[], settings=data.settings||{};
+    var cleanEntries=[], cleanSavings=[], cleanCards=[], seenLast4=[];
     for(var i=0;i<entries.length;i++){
       var e=entries[i], path='entries['+(i+1)+']';
       if(!isObject(e)){ fail(path+' لازم تكون كائن.'); return; }
@@ -845,6 +896,25 @@ input{font-family:inherit;font-size:16px}
       if(!validDate(d.date)){ fail(dpath+'.date لازم يكون تاريخ صحيح بصيغة YYYY-MM-DD.'); return; }
       cleanSavings.push({id:uid(),amount:d.amount,date:d.date});
     }
+    for(var ci=0;ci<cards.length;ci++){
+      var card=cards[ci], cpath='cards['+(ci+1)+']';
+      if(!isObject(card)){ fail(cpath+' لازم يكون كائن.'); return; }
+      var cKeys=onlyKeys(card,['last4','limit','outstanding','minimumPayment','dueDate','installmentsDue'],cpath);
+      if(cKeys){ fail(cKeys); return; }
+      if(typeof card.last4!=='string' || !/^\d{4}$/.test(card.last4)){ fail(cpath+'.last4 لازم يكون آخر ٤ أرقام.'); return; }
+      if(seenLast4.indexOf(card.last4)>=0){ fail(cpath+'.last4 مكرر.'); return; }
+      seenLast4.push(card.last4);
+      if(typeof card.limit!=='number' || !isFinite(card.limit) || card.limit<=0){ fail(cpath+'.limit لازم يكون رقم أكبر من صفر.'); return; }
+      if(typeof card.outstanding!=='number' || !isFinite(card.outstanding) || card.outstanding<0){ fail(cpath+'.outstanding لازم يكون رقم صفر أو أكبر.'); return; }
+      if(typeof card.minimumPayment!=='number' || !isFinite(card.minimumPayment) || card.minimumPayment<0){ fail(cpath+'.minimumPayment لازم يكون رقم صفر أو أكبر.'); return; }
+      if(!validDate(card.dueDate)){ fail(cpath+'.dueDate لازم يكون تاريخ صحيح بصيغة YYYY-MM-DD.'); return; }
+      if(card.installmentsDue!==undefined && (typeof card.installmentsDue!=='number' || !isFinite(card.installmentsDue) || card.installmentsDue<0)){
+        fail(cpath+'.installmentsDue لازم يكون رقم صفر أو أكبر.'); return;
+      }
+      var cleanCard={last4:card.last4,limit:card.limit,outstanding:card.outstanding,minimumPayment:card.minimumPayment,dueDate:card.dueDate};
+      if(card.installmentsDue!==undefined) cleanCard.installmentsDue=card.installmentsDue;
+      cleanCards.push(cleanCard);
+    }
     var settingKeys=['installmentAmount','installmentDay','savingGoalMonth','savingGoalTotal','lowBalanceWarn'];
     var settingsErr=onlyKeys(settings,settingKeys,'settings');
     if(settingsErr){ fail(settingsErr); return; }
@@ -856,10 +926,17 @@ input{font-family:inherit;font-size:16px}
         fail('settings.installmentDay لازم يكون عدد صحيح من 1 لـ31.'); return;
       }
     }
-    if(!cleanEntries.length && !cleanSavings.length && !sk.length){ fail('مفيش بيانات صالحة للاستيراد.'); return; }
+    if(!cleanEntries.length && !cleanSavings.length && !cleanCards.length && !sk.length){ fail('مفيش بيانات صالحة للاستيراد.'); return; }
 
     S.tx=S.tx.concat(cleanEntries);
     S.savings.deposits=S.savings.deposits.concat(cleanSavings);
+    var cardsAdded=0,cardsUpdated=0;
+    cleanCards.forEach(function(card){
+      var cardIndex=-1;
+      for(var x=0;x<S.cards.length;x++) if(S.cards[x].last4===card.last4){ cardIndex=x; break; }
+      if(cardIndex>=0){ S.cards[cardIndex]=card; cardsUpdated++; }
+      else { S.cards.push(card); cardsAdded++; }
+    });
     if(settings.installmentAmount!==undefined) S.card.amount=settings.installmentAmount;
     if(settings.installmentDay!==undefined) S.card.day=settings.installmentDay;
     if(settings.savingGoalMonth!==undefined) S.savings.monthly=settings.savingGoalMonth;
@@ -869,7 +946,9 @@ input{font-family:inherit;font-size:16px}
     var dates=cleanEntries.concat(cleanSavings).map(function(item){return item.date}).sort();
     if(dates.length) viewMonth=monthKey(dates[dates.length-1]);
     closeSheets(); renderAll();
-    toast('اتضاف '+cleanEntries.length+' حركة و'+cleanSavings.length+' تحويشة');
+    var importMsg='اتضاف '+cleanEntries.length+' حركة و'+cleanSavings.length+' تحويشة';
+    if(cleanCards.length) importMsg+='، وتم استيراد بيانات '+cleanCards.length+' كارت';
+    toast(importMsg);
   }
 
   function toast(msg){
@@ -899,6 +978,7 @@ input{font-family:inherit;font-size:16px}
     openSheet('sheetImport');
   });
   $('btnDoImport').addEventListener('click',importData);
+  $('btnCardsDetails').addEventListener('click',function(){ renderCards(); openSheet('sheetCards'); });
 
   Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){
     b.addEventListener('click',function(){ setView(b.getAttribute('data-view')) });
@@ -1034,6 +1114,36 @@ input{font-family:inherit;font-size:16px}
     $('alertT').textContent=title;
     $('alertS').textContent=sub;
   }
+  function cardDateText(value){
+    var d=parseISO(value);
+    return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();
+  }
+  function renderCards(){
+    var cards=S.cards||[], total=0;
+    cards.forEach(function(c){ total+=Number(c.outstanding)||0; });
+    $('cardsTotalHome').textContent=fmt(total);
+    $('cardsTotalDetail').textContent=fmt(total);
+    if(!cards.length){
+      var empty='<div class="empty">مفيش بيانات كروت مضافة.</div>';
+      $('cardsHomeList').innerHTML=empty;
+      $('cardsDetailList').innerHTML=empty;
+      return;
+    }
+    $('cardsHomeList').innerHTML=cards.map(function(c){
+      return '<div class="cards-mini"><div><b>كارت •••• '+esc(c.last4)+'</b><div class="cards-caption">آخر ميعاد للسداد '+esc(cardDateText(c.dueDate))+'</div></div><bdi dir="ltr" class="num cards-value">'+fmt(c.outstanding)+' ج.م</bdi></div>';
+    }).join('');
+    $('cardsDetailList').innerHTML=cards.map(function(c){
+      var html='<article class="card-detail"><h4>كارت •••• '+esc(c.last4)+'</h4>'+
+        '<div class="card-kv"><span>الحد</span><bdi dir="ltr" class="num">'+fmt(c.limit)+' ج.م</bdi></div>'+
+        '<div class="card-kv"><span>المستحق</span><bdi dir="ltr" class="num">'+fmt(c.outstanding)+' ج.م</bdi></div>'+
+        '<div class="card-kv"><span>الحد الأدنى</span><bdi dir="ltr" class="num">'+fmt(c.minimumPayment)+' ج.م</bdi></div>'+
+        '<div class="card-kv"><span>آخر ميعاد للسداد</span><bdi dir="ltr" class="num">'+esc(cardDateText(c.dueDate))+'</bdi></div>';
+      if(c.installmentsDue!==undefined && c.installmentsDue!==null){
+        html+='<div class="card-kv"><span>أقساط مستحقة</span><bdi dir="ltr" class="num">'+fmt(c.installmentsDue)+' ج.م</bdi></div>';
+      }
+      return html+'</article>';
+    }).join('');
+  }
   function renderOverview(){
     var mks=monthsEndingAt(viewMonth,6);
     $('chartSub').textContent=monthLabel(mks[0])+' لـ '+monthLabel(mks[5]);
@@ -1042,6 +1152,7 @@ input{font-family:inherit;font-size:16px}
     $('catWrap').innerHTML=catChart(viewMonth);
     renderAlerts(viewMonth);
     renderSavings();
+    renderCards();
   }
 
   /* ---------- savings ---------- */
