@@ -546,21 +546,38 @@ input{font-family:inherit;font-size:16px}
         var o=JSON.parse(raw);
         if(o&&o.tx){
           o=normalize(o);
-          if(o.demo && !o.demoHist){ o.tx=o.tx.concat(histTx()); o.demoHist=1; save(o); }
+          if(stripDemo(o)) save(o);
           return o;
         }
       }catch(e){}
     }
-    var fresh=normalize({v:1,tx:[],card:{amount:1850,day:25},demo:true,lastCat:{expense:'اكل',income:'شغل الجيم'}});
-    fresh.tx=seed();
-    fresh.savings={monthly:1500,total:20000,deposits:seedDeps()};
+    var fresh=normalize({v:1,tx:[],card:{amount:0,day:1},demo:false,lastCat:{expense:'اكل',income:'شغل الجيم'}});
+    fresh.savings={monthly:0,total:0,deposits:[]};
     save(fresh);
     return fresh;
   }
+  /* rows from the old demo seed carry demo:1. drop them once, and only once,
+     so nothing demo shows up again or comes back on a reload. rows the user
+     (or an import) created never carry the flag, so they are left alone. */
+  function stripDemo(o){
+    var dirty=!!o.demo;
+    if(o.tx.some(isDemo)){ o.tx=o.tx.filter(notDemo); dirty=true; }
+    if(o.savings.deposits.some(isDemo)){ o.savings.deposits=o.savings.deposits.filter(notDemo); dirty=true; }
+    if(dirty){
+      if(!o.tx.length && !o.savings.deposits.length){
+        o.savings={monthly:0,total:0,deposits:[]};
+        o.card={amount:0,day:1};
+      }
+      o.demo=false; o.demoHist=1;
+    }
+    return dirty;
+  }
+  function isDemo(r){ return !!(r && r.demo) }
+  function notDemo(r){ return !(r && r.demo) }
   function normalize(o){
     o.v=1; o.tx=o.tx||[]; o.demo=!!o.demo;
     o.cards=Array.isArray(o.cards)?o.cards:[];
-    o.card=o.card||{amount:1850,day:25};
+    o.card=o.card||{amount:0,day:1};
     o.lastCat=o.lastCat||{expense:'اكل',income:'شغل الجيم'};
     o.savings=o.savings||{monthly:0,total:0,deposits:[]};
     o.savings.deposits=o.savings.deposits||[];
@@ -572,54 +589,6 @@ input{font-family:inherit;font-size:16px}
   }
   function save(s){
     try{ localStorage.setItem(STORE,JSON.stringify(s||S)) }catch(e){ toast('مش قادر أحفظ على الموبايل') }
-  }
-  function histTx(){
-    var out=[], now=new Date();
-    function addM(k,day,type,amount,cat){
-      var d=new Date(now.getFullYear(),now.getMonth()-k,day);
-      out.push({id:uid(),type:type,amount:amount,cat:cat,note:'',date:iso(d),demo:1});
-    }
-    var hist=[
-      [5,[['income',7000,'شغل الجيم'],['expense',1500,'بيت'],['expense',1300,'اكل'],['expense',1850,'فيزا'],['expense',500,'مواصلات']]],
-      [4,[['income',7400,'شغل الجيم'],['expense',1500,'بيت'],['expense',1150,'اكل'],['expense',1850,'فيزا'],['expense',700,'بنزين']]],
-      [3,[['income',7200,'شغل الجيم'],['expense',1500,'بيت'],['expense',1400,'اكل'],['expense',1850,'فيزا'],['expense',350,'جيم']]],
-      [2,[['income',7600,'شغل الجيم'],['expense',1500,'بيت'],['expense',1250,'اكل'],['expense',1850,'فيزا'],['expense',520,'مواصلات']]],
-      [1,[['income',7300,'شغل الجيم'],['expense',1500,'بيت'],['expense',1600,'اكل'],['expense',1850,'فيزا'],['expense',420,'بنزين']]]
-    ];
-    hist.forEach(function(g){
-      g[1].forEach(function(r,i){ addM(g[0], 3+i*4, r[0], r[1], r[2]) });
-    });
-    return out;
-  }
-  function seed(){
-    var out=histTx(); var now=new Date();
-    function ago(n){var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-n);return iso(d)}
-    function add(n,type,amount,cat,note){out.push({id:uid(),type:type,amount:amount,cat:cat,note:note,date:ago(n),demo:1})}
-    add(15,'income',2500,'كوتشنج','دفعة أولى من عميل');
-    add(14,'expense',1500,'بيت','إيجار الشهر');
-    add(13,'expense',340,'اكل','سوق الأسبوع');
-    add(11,'expense',400,'بنزين','تفويلة');
-    add(10,'expense',60,'مواصلات','مشاوير');
-    add(9,'income',4200,'شغل الجيم','مرتب نص الشهر');
-    add(8,'expense',250,'جيم','مكملات');
-    add(7,'expense',120,'اكل','غدا بره');
-    add(6,'expense',1850,'فيزا','قسط الفيزا');
-    add(5,'expense',95,'اكل','قهوة وساندوتش');
-    add(4,'expense',45,'مواصلات','أوبر');
-    add(3,'expense',220,'بيت','منظفات');
-    add(2,'income',800,'كوتشنج','برنامج شهر لعميل');
-    add(2,'expense',180,'اكل','عشاء');
-    add(1,'expense',150,'بنزين','بنزين زيادة');
-    add(0,'expense',75,'اكل','فطار');
-    return out;
-  }
-
-  function seedDeps(){
-    var out=[], now=new Date();
-    function ago(n){ var x=new Date(now.getFullYear(),now.getMonth(),now.getDate()-n); return iso(x) }
-    function add(n,a){ out.push({id:uid(),amount:a,date:ago(n),demo:1}) }
-    add(2,600); add(9,400); add(21,500);
-    return out;
   }
 
   /* ---------- derived ---------- */
